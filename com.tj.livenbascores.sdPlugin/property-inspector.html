@@ -808,12 +808,15 @@
     // plugin.js fetches each league's current team list from ESPN (no browser
     // CORS limits there) and pushes it back; this replaces the static entries
     // for any league that responded.
-    function mergeLiveTeams(liveTeams) {
+    function mergeLiveTeams(liveTeams, append) {
         var updated = [];
         ALL_LEAGUES.forEach(function(league) {
             if (!liveTeams[league] || !liveTeams[league].length) return;
             updated.push(league);
-            TEAMS = TEAMS.filter(function(t) { return t.league !== league; }).concat(
+            // A first chunk replaces the league's list; later chunks add to it.
+            var incoming = {};
+            liveTeams[league].forEach(function(t) { incoming[t.value] = true; });
+            TEAMS = TEAMS.filter(function(t) { return t.league !== league || (append && !incoming[t.value]); }).concat(
                 liveTeams[league].map(function(t) {
                     return { value: t.value, abbr: t.abbr, name: t.name, league: league, division: t.division, group: t.group };
                 })
@@ -885,7 +888,7 @@
                 if (data.event === 'didReceiveSettings') {
                     applySettings(data.payload.settings);
                 } else if (data.event === 'sendToPropertyInspector' && data.payload && data.payload.event === 'teamsData') {
-                    mergeLiveTeams(data.payload.teams);
+                    mergeLiveTeams(data.payload.teams, data.payload.append);
                     // A live list may have arrived after the saved-settings sync
                     // already ran off the static fallback — re-sync the team UI.
                     syncTeamUI();

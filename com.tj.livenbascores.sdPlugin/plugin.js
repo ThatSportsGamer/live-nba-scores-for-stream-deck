@@ -1065,17 +1065,24 @@ async function fetchTeamList(league) {
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// Each league goes to the PI in its own message, and the big college lists in
+// chunks: one ~100 KB message with every league never reached the panel.
+const TEAM_CHUNK = 100;
 async function sendLiveTeams(context) {
     const leagues = Object.keys(LEAGUES);
-    const lists   = await Promise.all(leagues.map(l =>
-        getLiveTeamList(l).catch(e => { log(l + ' team list error:', e.message); return null; })));
-
-    const teams = {};
-    leagues.forEach((l, i) => { if (lists[i]) teams[l] = lists[i]; });
-    if (!Object.keys(teams).length) { log('sendLiveTeams: all leagues failed, PI keeps its static fallback'); return; }
-
-    log('Sending live team data to PI:', Object.keys(teams).map(l => l + '=' + teams[l].length).join(', '));
-    ws.send(JSON.stringify({ event: 'sendToPropertyInspector', context, payload: { event: 'teamsData', teams } }));
+    let sent = 0;
+    await Promise.all(leagues.map(async l => {
+        const list = await getLiveTeamList(l).catch(e => { log(l + ' team list error:', e.message); return null; });
+        if (!list || !list.length) return;
+        for (let i = 0; i < list.length; i += TEAM_CHUNK) {
+            const chunk = list.slice(i, i + TEAM_CHUNK).map(t => ({ value: t.value, abbr: t.abbr, name: t.name, division: t.division, group: t.group }));
+            ws.send(JSON.stringify({ event: 'sendToPropertyInspector', context,
+                payload: { event: 'teamsData', teams: { [l]: chunk }, append: i > 0 } }));
+        }
+        sent++;
+        log('Sent live ' + l + ' teams to PI:', list.length);
+    }));
+    if (!sent) log('sendLiveTeams: all leagues failed, PI keeps its static fallback');
 }
 
 function fmtTime(iso) {
