@@ -244,7 +244,7 @@
 <div class="field">
     <label for="searchBox">Search — any team, any league</label>
     <div class="search-wrap">
-        <input type="text" id="searchBox" placeholder="e.g. Knicks, NY, Liberty, Westchester…" autocomplete="off"/>
+        <input type="text" id="searchBox" placeholder="e.g. Knicks, Liberty, Duke, UConn…" autocomplete="off"/>
         <div class="autocomplete-list" id="autocompleteList"></div>
     </div>
 </div>
@@ -258,6 +258,10 @@
         <option value="nba">NBA</option>
         <option value="wnba">WNBA</option>
         <option value="gleague">G League</option>
+        <optgroup label="College">
+            <option value="ncaam">Men's college (D-I)</option>
+            <option value="ncaaw">Women's college (D-I)</option>
+        </optgroup>
     </select>
 </div>
 
@@ -308,7 +312,7 @@
 </div>
 
 <div class="info-box">
-    Refreshes every <strong>30 seconds</strong> (15 in crunch time). Covers the NBA, WNBA and G League.
+    Refreshes every <strong>30 seconds</strong> (15 in crunch time). Covers the NBA, WNBA, G League and Division I men's and women's college basketball.
 </div>
 
 <script>
@@ -406,11 +410,16 @@
         { value: "129713", abbr: "VAL",  name: "Valley Suns",                     league: "gleague", division: "Western" },
     ];
 
-    var LEAGUE_LABEL = { nba: "NBA", wnba: "WNBA", gleague: "G League" };
+    var LEAGUE_LABEL = { nba: "NBA", wnba: "WNBA", gleague: "G League", ncaam: "NCAA M", ncaaw: "NCAA W" };
+    var ALL_LEAGUES  = ['nba', 'wnba', 'gleague', 'ncaam', 'ncaaw'];
+    // College teams (700+) have no static list: they arrive from plugin.js
+    // (ESPN standings) a moment after the panel opens.
+    var COLLEGE = { ncaam: true, ncaaw: true };
+    var SEARCH_MAX = 8;
 
     // NBA browses by division; WNBA and G League have no divisions, so they
     // browse by conference instead.
-    var GROUP_NOUN = { nba: "Division", wnba: "Conference", gleague: "Conference" };
+    var GROUP_NOUN = { nba: "Division", wnba: "Conference", gleague: "Conference", ncaam: "Conference", ncaaw: "Conference" };
 
     // Preferred display order for known groups (sorting only — a new or
     // renamed group from the live data still shows up, appended alphabetically).
@@ -445,6 +454,7 @@
     var savedLeague   = "nba";
     var savedTeamAbbr = null;
     var savedTeamName = null;
+    var savedConfId   = null;   // college only: ESPN conference id (the key's scoreboard request)
 
     // Link + background settings — kept separate from the team fields so
     // changing the team doesn't clobber them (and vice versa).
@@ -519,7 +529,7 @@
             if (nm.indexOf(q) !== -1) return 1;
             return 0;
         }
-        var LEAGUE_RANK = { nba: 0, wnba: 1, gleague: 2 };
+        var LEAGUE_RANK = { nba: 0, wnba: 1, gleague: 2, ncaam: 3, ncaaw: 4 };
         var direct = TEAMS
             .map(function(t, i) { return { t: t, i: i, s: matchScore(t) }; })
             .filter(function(x) { return x.s > 0; })
@@ -539,7 +549,8 @@
             add(t);
             if (t.league === 'nba' && AFFILIATES[t.value]) add(findTeam('gleague', AFFILIATES[t.value]));
         });
-        return results;
+        // With 700+ college teams a short query can match dozens; keep the list short.
+        return results.slice(0, SEARCH_MAX);
     }
 
     function showAutocomplete() {
@@ -616,7 +627,8 @@
         var divSel = document.getElementById('divSelect');
 
         document.getElementById('divLabel').textContent = noun;
-        divSel.innerHTML = '<option value="">All ' + noun + 's</option>';
+        var count = TEAMS.filter(function(t) { return t.league === league; }).length;
+        divSel.innerHTML = '<option value="">All ' + noun + 's' + (COLLEGE[league] && count ? ' (' + count + ' teams)' : '') + '</option>';
         getDivisionsForLeague(league).forEach(function(d) {
             var opt = document.createElement('option');
             opt.value = d;
@@ -634,12 +646,13 @@
             .filter(function(t) { return t.league === league && (!div || t.division === div); })
             .sort(function(a, b) { return a.name.localeCompare(b.name); });
 
-        teamSel.innerHTML = '<option value="">— Select a team —</option>';
+        teamSel.innerHTML = '<option value="">' + (COLLEGE[league] && !filtered.length ? 'Loading teams…' : '— Select a team —') + '</option>';
         filtered.forEach(function(t) {
             var opt = document.createElement('option');
             opt.value = t.value;
             opt.setAttribute('data-abbr', t.abbr);
             opt.setAttribute('data-league', t.league);
+            if (t.group) opt.setAttribute('data-group', t.group);
             opt.textContent = t.name;
             teamSel.appendChild(opt);
         });
@@ -655,7 +668,17 @@
     function syncTeamUI() {
         if (!savedTeamId) return;
         var team = findTeam(savedLeague, savedTeamId);
-        if (!team) return;
+        if (!team) {
+            // College list not loaded yet: show what was saved until it arrives.
+            if (savedTeamName) {
+                document.getElementById('leagueSelect').value = savedLeague;
+                renderDivisionSelect();
+                renderTeamSelect();   // "Loading teams…" until the list arrives
+                searchBox.value = savedTeamName;
+                showSelectedTeamBanner(savedTeamName, savedLeague);
+            }
+            return;
+        }
         searchBox.value = team.name;
         document.getElementById('leagueSelect').value = team.league;
         renderDivisionSelect();
@@ -671,6 +694,7 @@
         savedLeague   = t.league;
         savedTeamAbbr = t.abbr;
         savedTeamName = t.name;
+        savedConfId   = t.group || null;
         hideAutocomplete();
         syncTeamUI();
         saveSettings();
@@ -701,6 +725,7 @@
             savedLeague   = settings.league || 'nba';
             savedTeamAbbr = settings.teamAbbr || null;
             savedTeamName = settings.teamName || null;
+            savedConfId   = settings.confId || null;
             syncTeamUI();
         }
 
@@ -728,6 +753,7 @@
             teamId:     savedTeamId,
             teamAbbr:   savedTeamAbbr,
             teamName:   savedTeamName,
+            confId:     COLLEGE[savedLeague] ? savedConfId : null,
             bgColor:    currentSettings.bgColor,
             bgOpacity:  currentSettings.bgOpacity,
             linkType:   currentSettings.linkType,
@@ -784,12 +810,12 @@
     // for any league that responded.
     function mergeLiveTeams(liveTeams) {
         var updated = [];
-        ['nba', 'wnba', 'gleague'].forEach(function(league) {
+        ALL_LEAGUES.forEach(function(league) {
             if (!liveTeams[league] || !liveTeams[league].length) return;
             updated.push(league);
             TEAMS = TEAMS.filter(function(t) { return t.league !== league; }).concat(
                 liveTeams[league].map(function(t) {
-                    return { value: t.value, abbr: t.abbr, name: t.name, league: league, division: t.division };
+                    return { value: t.value, abbr: t.abbr, name: t.name, league: league, division: t.division, group: t.group };
                 })
             );
         });
@@ -830,6 +856,7 @@
         savedLeague   = opt.getAttribute('data-league');
         savedTeamAbbr = opt.getAttribute('data-abbr');
         savedTeamName = opt.text;
+        savedConfId   = opt.getAttribute('data-group');
         searchBox.value = savedTeamName;
         showSelectedTeamBanner(savedTeamName, savedLeague);
         saveSettings();

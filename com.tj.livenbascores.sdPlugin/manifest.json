@@ -1,14 +1,14 @@
 {
     "Author": "T.J. Lauerman aka ThatSportsGamer",
     "CodePath": "plugin.js",
-    "Description": "Shows live NBA, WNBA, and G League scores on your Stream Deck. Track one team per key, or lay out today's games with the Scoreboard action — score, quarter, clock and lead changes at a glance.",
+    "Description": "Shows live NBA, WNBA, G League, and Division I men's and women's college basketball scores on your Stream Deck. Track one team per key, or lay out today's games with the Scoreboard action — score, quarter, clock and lead changes at a glance.",
     "Name": "Live NBA Scores",
     "UUID": "com.tj.livenbascores",
     "Category": "Live Sports Scores",
     "URL": "https://github.com/ThatSportsGamer/live-nba-scores-for-stream-deck",
     "Icon": "imgs/plugin-icon",
     "CategoryIcon": "imgs/category-icon",
-    "Version": "1.1.6.0",
+    "Version": "1.2.0.0",
     "SDKVersion": 3,
     "Software": {
         "MinimumVersion": "7.1"
@@ -32,7 +32,7 @@
             "Name": "Live NBA Scores",
             "UUID": "com.tj.livenbascores.score",
             "Icon": "imgs/action-icon",
-            "Tooltip": "Shows the live score for your chosen NBA, WNBA, or G League team. Updates every 30 seconds.",
+            "Tooltip": "Shows the live score for your chosen NBA, WNBA, G League, or college team. Updates every 30 seconds.",
             "PropertyInspectorPath": "property-inspector.html",
             "States": [
                 {
@@ -46,7 +46,7 @@
             "Name": "Live NBA Scoreboard",
             "UUID": "com.tj.livenbascores.scoreboard",
             "Icon": "imgs/scoreboard-icon",
-            "Tooltip": "Fills your keys with today's NBA, WNBA, or G League games, one game per key, in tip-off order.",
+            "Tooltip": "Fills your keys with today's NBA, WNBA, G League, or college games (Top 25 or a conference), one game per key.",
             "PropertyInspectorPath": "scoreboard-inspector.html",
             "States": [
                 {

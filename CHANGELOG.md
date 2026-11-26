@@ -2,6 +2,12 @@
 
 Full version history for Live NBA Scores, newest first. The [README](README.md) lists the three most recent updates.
 
+**v1.2.0.0**
+- New: Division I men's and women's college basketball. Pick "Men's college (D-I)" or "Women's college (D-I)" under League, then a conference and a school, or just search (results are tagged NCAA M and NCAA W). All 365 men's and 363 women's teams
+- Men's games show the half ("8:01 1st", "1:12 2nd", Halftime), women's games show quarters. The clock turns red in the last 2:00 of regulation and overtime
+- New on the Scoreboard: for college, a Show list picks the AP Top 25 (a game shows if either team is ranked) or one conference, and Order sorts by tip-off time or by ranking
+- Lead-change flashes and fireworks use each school's own colors
+
 **v1.1.6.0**
 - New: preseason games get a green PRE day line: "PRE Today" on game day, "PRE Sun" within the week, and "PRE 10/5" further out. Works for the NBA, WNBA, and G League
 - New: in the offseason, a team key shows the team over "Offseason" instead of "No Game". Off days now look ahead two weeks for the next game (it used to show the next game however far out); nothing in that window counts as the offseason

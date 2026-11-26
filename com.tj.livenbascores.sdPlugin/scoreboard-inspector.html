@@ -82,10 +82,26 @@
     <option value="nba">NBA (up to 15 keys)</option>
     <option value="wnba">WNBA (up to 7 keys)</option>
     <option value="gleague">G League (up to 15 keys)</option>
+    <optgroup label="College">
+        <option value="ncaam">Men's college (D-I)</option>
+        <option value="ncaaw">Women's college (D-I)</option>
+    </optgroup>
 </select>
 <div class="hint" id="pickHint" style="display:none;"></div>
 <div class="hint" id="countHint">Most nights need fewer keys.</div>
 <div class="hint" id="blockHint" style="display:none;"></div>
+
+<div id="collegeFields" style="display:none;">
+<label for="show">Show</label>
+<select id="show"></select>
+<div class="hint">Top 25 is the AP poll: a game shows if either team is ranked.</div>
+
+<label for="sortBy">Order</label>
+<select id="sortBy">
+    <option value="time">Tip-off time</option>
+    <option value="rank">Ranking (highest-ranked team first)</option>
+</select>
+</div>
 
 <label for="sortOrder">Fill Order</label>
 <select id="sortOrder">
@@ -119,7 +135,32 @@
     var websocket  = null;
     var piUUID     = null;
     var actionUUID = null;
-    var FIELDS = ['league', 'sortOrder'];
+    var FIELDS = ['league', 'show', 'sortBy', 'sortOrder'];
+
+    // Division I conferences: [ESPN group id, name, teams]. "Up to N keys" = the
+    // conference's team count (every team can play on the same night).
+    // Ids match except the Summit League (men 49, women 47); SoCon has 11 men's teams, 9 women's.
+    var CONFS = {
+        ncaam: [['2','ACC',18],['1','America East',9],['62','American',13],['3','Atlantic 10',14],['46','ASUN',8],['8','Big 12',16],['4','Big East',11],['5','Big Sky',11],['6','Big South',9],['7','Big Ten',18],['9','Big West',12],['10','CAA',13],['11','Conference USA',10],['45','Horizon League',12],['12','Ivy League',8],['13','MAAC',13],['14','MAC',12],['16','MEAC',8],['18','Missouri Valley',11],['44','Mountain West',10],['19','NEC',9],['20','OVC',9],['21','Pac-12',9],['22','Patriot League',10],['23','SEC',16],['24','SoCon',11],['25','Southland',12],['26','SWAC',12],['49','Summit League',8],['27','Sun Belt',14],['30','UAC',9],['29','WCC',10]],
+        ncaaw: [['2','ACC',18],['1','America East',9],['62','American',13],['3','Atlantic 10',14],['46','ASUN',8],['8','Big 12',16],['4','Big East',11],['5','Big Sky',11],['6','Big South',9],['7','Big Ten',18],['9','Big West',12],['10','CAA',13],['11','Conference USA',10],['45','Horizon League',12],['12','Ivy League',8],['13','MAAC',13],['14','MAC',12],['16','MEAC',8],['18','Missouri Valley',11],['44','Mountain West',10],['19','NEC',9],['20','OVC',9],['21','Pac-12',9],['22','Patriot League',10],['23','SEC',16],['24','SoCon',9],['25','Southland',12],['26','SWAC',12],['47','Summit League',8],['27','Sun Belt',14],['30','UAC',9],['29','WCC',10]]
+    };
+
+    function renderShow(league, value) {
+        var wrap = document.getElementById('collegeFields');
+        var sel  = document.getElementById('show');
+        var list = CONFS[league];
+        wrap.style.display = list ? '' : 'none';
+        if (!list) return;
+        sel.innerHTML = '<option value="top25">Top 25 (up to 25 keys)</option>';
+        list.forEach(function(c) {
+            var opt = document.createElement('option');
+            opt.value = c[0];
+            opt.textContent = c[1] + ' (up to ' + c[2] + ' keys)';
+            sel.appendChild(opt);
+        });
+        sel.value = value || 'top25';
+        if (sel.value !== (value || 'top25')) sel.value = 'top25';   // a conference the other gender lacks
+    }
 
     function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEvent, info, actionInfo) {
         piUUID = propertyInspectorUUID;
@@ -144,6 +185,8 @@
         var lg = document.getElementById('league');
         lg.value = s.league || '';
         if (lg.value !== (s.league || '')) lg.value = '';   // unknown saved value -> blank
+        renderShow(lg.value, s.show);
+        document.getElementById('sortBy').value = s.sortBy === 'rank' ? 'rank' : 'time';
         syncPick();
         document.getElementById('sortOrder').value = s.sortOrder || 'column';
         document.getElementById('finalsLast').checked = !!s.finalsLast;
@@ -175,8 +218,12 @@
     function saveSettings() {
         if (!websocket || !piUUID) return;
         syncPick();
+        var league  = document.getElementById('league').value;
+        var college = !!CONFS[league];
         var settings = {
-            league:     document.getElementById('league').value,
+            league:     league,
+            show:       college ? document.getElementById('show').value : '',
+            sortBy:     college ? document.getElementById('sortBy').value : 'time',
             sortOrder:  document.getElementById('sortOrder').value,
             finalsLast: document.getElementById('finalsLast').checked,
             bgColor:    document.getElementById('bgEnabled').checked ? document.getElementById('bgColorInput').value : null,
@@ -187,6 +234,10 @@
             payload: { event: 'settingsChanged', settings: settings } }));
     }
 
+    // Switching league rebuilds the Show list (men's and women's ids differ), keeping the pick when it still exists.
+    document.getElementById('league').addEventListener('change', function() {
+        renderShow(this.value, document.getElementById('show').value);
+    });
     FIELDS.forEach(function(id) { document.getElementById(id).addEventListener('change', saveSettings); });
     document.getElementById('finalsLast').addEventListener('change', saveSettings);
     document.getElementById('bgEnabled').addEventListener('change', function() {

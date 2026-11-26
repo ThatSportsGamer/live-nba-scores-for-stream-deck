@@ -312,13 +312,24 @@ const LEAGUES = {
     nba:     { label: 'NBA',      api: 'nba',             web: 'nba'          },
     wnba:    { label: 'WNBA',     api: 'wnba',            web: 'wnba'         },
     gleague: { label: 'G League', api: 'nba-development', web: 'nba-g-league' },
+    // Division I college basketball. Men's play two halves, women's four quarters.
+    // ESPN's college scoreboard returns only its featured (Top 25) games unless a
+    // conference group is named: 50 = all of Division I, or one conference's id.
+    ncaam:   { label: 'NCAA M',   api: 'mens-college-basketball',   web: 'mens-college-basketball',   college: true, periods: 2 },
+    ncaaw:   { label: 'NCAA W',   api: 'womens-college-basketball', web: 'womens-college-basketball', college: true, periods: 4 },
 };
 const leagueConf = league => LEAGUES[league] || LEAGUES.nba;
+const isCollege  = league => !!leagueConf(league).college;
+const regPeriods = league => leagueConf(league).periods || 4;
 const ESPN_BASE  = 'https://site.api.espn.com/apis/site/v2/sports/basketball/';
+const COLLEGE_ALL_D1 = '50';
+// The scoreboard group a college team key asks for: its own conference (a small
+// payload), or all of Division I for a key saved without one.
+const teamGroup = cfg => isCollege(cfg.league) ? String(cfg.confId || COLLEGE_ALL_D1) : '';
 
 // ── Adaptive refresh cadence ───────────────────────────────────────────────────
 // Every 30 seconds normally, dropping to every 15 seconds in "clutch time" —
-// the last 2:00 of the 4th quarter or of any overtime — when a single missed
+// the last 2:00 of regulation (4th quarter, or a men's college 2nd half) or of any overtime — when a single missed
 // window can skip right past a lead change. Same idea as the NFL/CFB plugins'
 // two-minute-warning cadence. Self-rescheduling (setTimeout that re-arms
 // after each refresh) since the right delay depends on the refresh result.
@@ -327,7 +338,7 @@ function nextRefreshDelay(context) {
 }
 
 function isClutchTime(game) {
-    if (!game || game.state !== 'live' || game.period < 4) return false;
+    if (!game || game.state !== 'live' || game.period < (game.regPeriods || 4)) return false;
     if (game.statusName === 'STATUS_END_PERIOD' || game.statusName === 'STATUS_HALFTIME') return false;
     const secondsLeft = parseClockSeconds(game.clock);
     return secondsLeft !== null && secondsLeft <= 120;
@@ -401,7 +412,7 @@ async function refreshKey(context) {
     refreshing.add(context);
     log('Refreshing', league, cfg.teamAbbr || cfg.teamId);
     try {
-        const game = await fetchTeamGame(league, cfg.teamId);
+        const game = await fetchTeamGame(league, cfg.teamId, teamGroup(cfg));
         // The key may have left the screen while the request was in flight;
         // presenting now would re-create its per-key memory for nothing.
         if (!instances.has(context)) return;
@@ -510,9 +521,10 @@ function fitFs(text, maxFs) {
 }
 
 // ── Period / clock labels ─────────────────────────────────────────────────────
-function periodLabel(period) {
-    if (period >= 1 && period <= 4) return 'Q' + period;
-    const ot = period - 4;
+// Quarters read "Q3"; men's college halves read "1st" / "2nd".
+function periodLabel(period, reg = 4) {
+    if (period >= 1 && period <= reg) return reg === 2 ? (period === 1 ? '1st' : '2nd') : 'Q' + period;
+    const ot = period - reg;
     return ot <= 1 ? 'OT' : ot + 'OT';
 }
 
@@ -553,15 +565,16 @@ function buildLines(game, cfg) {
 
         let statusText, statusColor = CLOCK_GOLD, statusFs = 11;
         if (game.state === 'final') {
-            const ot = game.period > 4 ? game.period - 4 : 0;
+            const reg = game.regPeriods || 4;
+            const ot  = game.period > reg ? game.period - reg : 0;
             statusText = ot === 0 ? 'Final' : (ot === 1 ? 'Final/OT' : 'Final/' + ot + 'OT');
             statusFs   = 12;
         } else if (game.statusName === 'STATUS_HALFTIME') {
             statusText = 'Halftime';
         } else if (game.statusName === 'STATUS_END_PERIOD') {
-            statusText = 'End ' + periodLabel(game.period);
+            statusText = 'End ' + periodLabel(game.period, game.regPeriods);
         } else {
-            statusText = ((game.clock || '') + ' ' + periodLabel(game.period)).trim();
+            statusText = ((game.clock || '') + ' ' + periodLabel(game.period, game.regPeriods)).trim();
             if (isClutchTime(game)) statusColor = CLUTCH_RED;
         }
 
@@ -668,8 +681,24 @@ const TEAMS = {
     },
 };
 
+// College teams (700+) aren't in the table above: their name and colors are
+// remembered from each ESPN scoreboard as games come in (DYN_TEAMS), so the
+// lead-change flash and the fireworks still use the school's own color.
+const DYN_TEAMS = {}; // league -> id -> { abbr, short, color, alt }
+function rememberTeam(league, t) {
+    if (!t || !t.id || !t.color) return;
+    const short = String(t.shortDisplayName || '');
+    (DYN_TEAMS[league] = DYN_TEAMS[league] || {})[String(t.id)] = {
+        abbr:  t.abbreviation,
+        short: short && short.length <= 11 ? short : t.abbreviation,
+        color: '#' + String(t.color).replace(/^#/, ''),
+        alt:   t.alternateColor ? '#' + String(t.alternateColor).replace(/^#/, '') : null,
+    };
+}
+const teamInfo = (league, id) => TEAMS[league]?.[id] || DYN_TEAMS[league]?.[id];
+
 const teamAbbr = (league, id, fallback) => TEAMS[league]?.[id]?.abbr  || fallback || '???';
-const teamName = (league, id)           => TEAMS[league]?.[id]?.short || teamAbbr(league, id);
+const teamName = (league, id)           => teamInfo(league, id)?.short || teamAbbr(league, id);
 
 // Relative luminance (0 = black, 1 = white) of a #RRGGBB color.
 function luminance(hex) {
@@ -684,7 +713,7 @@ function luminance(hex) {
 // (Nets, Spurs, several G League clubs) would flash invisibly — use the
 // team's alternate color instead, and white if that's dark too.
 function flashColor(league, id) {
-    const t = TEAMS[league]?.[id];
+    const t = teamInfo(league, id);
     if (!t) return '#FFFFFF';
     if (luminance(t.color) >= 0.04) return t.color;
     if (t.alt && luminance(t.alt) >= 0.04) return t.alt;
@@ -785,40 +814,51 @@ function scoreboardDateStr() {
 // one per league per TTL.
 const SCOREBOARD_TTL_MS       = 20_000;
 const SCOREBOARD_STALE_MAX_MS = 10 * 60_000;
-const scoreboardCache   = {}; // league -> { date, fetchedAt, promise }
-const scoreboardLastGood = {}; // league -> { date, data, at }
+const scoreboardCache   = {}; // league|group -> { date, fetchedAt, promise }
+const scoreboardLastGood = {}; // league|group -> { date, data, at }
 const staleLeagues      = new Set();
 let   dataStale         = false; // true while any league is being served from its last good scoreboard
 
-function fetchScoreboard(league) {
+// College scoreboards take a group: '' = ESPN's featured (Top 25) games,
+// '50' = all of Division I, or one conference's id. Pro leagues ignore it.
+function scoreboardUrl(league, date, group) {
+    const conf = leagueConf(league);
+    let url = ESPN_BASE + conf.api + '/scoreboard?dates=' + date + '&limit=' + (conf.college ? 500 : 100);
+    if (conf.college && group) url += '&groups=' + group;
+    return url;
+}
+
+function fetchScoreboard(league, group = '') {
+    if (!isCollege(league)) group = '';
+    const key    = league + '|' + group;
     const date   = scoreboardDateStr();
-    const cached = scoreboardCache[league];
+    const cached = scoreboardCache[key];
     if (cached && cached.date === date && Date.now() - cached.fetchedAt < SCOREBOARD_TTL_MS) return cached.promise;
 
-    const url     = ESPN_BASE + leagueConf(league).api + '/scoreboard?dates=' + date + '&limit=100';
+    const url     = scoreboardUrl(league, date, group);
     const promise = fetchJson(url).then(data => {
-        scoreboardLastGood[league] = { date, data, at: Date.now() };
-        if (staleLeagues.delete(league)) { dataStale = staleLeagues.size > 0; log('ESPN is answering again (' + league + ') — data live'); }
+        scoreboardLastGood[key] = { date, data, at: Date.now() };
+        if (staleLeagues.delete(key)) { dataStale = staleLeagues.size > 0; log('ESPN is answering again (' + key + ') — data live'); }
         return data;
     }, err => {
-        const lg = scoreboardLastGood[league];
+        const lg = scoreboardLastGood[key];
         if (lg && lg.date === date && Date.now() - lg.at < SCOREBOARD_STALE_MAX_MS) {
-            if (!staleLeagues.has(league)) log('ESPN fetch failed (' + league + ') — showing cached data:', err.message);
-            staleLeagues.add(league); dataStale = true;
+            if (!staleLeagues.has(key)) log('ESPN fetch failed (' + key + ') — showing cached data:', err.message);
+            staleLeagues.add(key); dataStale = true;
             return lg.data;
         }
         throw err;
     });
-    scoreboardCache[league] = { date, fetchedAt: Date.now(), promise };
-    promise.catch(() => { if (scoreboardCache[league]?.promise === promise) delete scoreboardCache[league]; });
+    scoreboardCache[key] = { date, fetchedAt: Date.now(), promise };
+    promise.catch(() => { if (scoreboardCache[key]?.promise === promise) delete scoreboardCache[key]; });
     return promise;
 }
 
-async function fetchTeamGame(league, teamId) {
+async function fetchTeamGame(league, teamId, group = '') {
     const debugKey = league + ':' + teamId;
     if (Object.prototype.hasOwnProperty.call(DEBUG_FAKE_GAMES, debugKey)) return DEBUG_FAKE_GAMES[debugKey];
 
-    const data  = await fetchScoreboard(league);
+    const data  = await fetchScoreboard(league, group);
     const event = (data?.events || []).find(e =>
         e.competitions?.[0]?.competitors?.some(c => String(c.team?.id) === String(teamId)));
 
@@ -840,6 +880,10 @@ function parseEvent(e, league) {
     const away     = comp.competitors.find(c => c.homeAway === 'away');
     const home     = comp.competitors.find(c => c.homeAway === 'home');
     const awayId   = String(away?.team?.id || ''), homeId = String(home?.team?.id || '');
+    rememberTeam(league, away?.team); rememberTeam(league, home?.team);
+    // AP poll rank (ESPN sends 99 for unranked). College Scoreboards use it for
+    // Top 25 and the ranking sort; keys don't show it.
+    const rankOf   = c => { const r = c?.curatedRank?.current; return (r >= 1 && r <= 25) ? r : null; };
     const awayAbbr = teamAbbr(league, awayId, away?.team?.abbreviation);
     const homeAbbr = teamAbbr(league, homeId, home?.team?.abbreviation);
     // Neutral-site games (Paris, Mexico City, the NBA Cup final...) read "vs"
@@ -849,6 +893,7 @@ function parseEvent(e, league) {
     const link   = gcLink?.href || `https://www.espn.com/${leagueConf(league).web}/game/_/gameId/${e.id}`;
 
     const base = { matchup, awayId, homeId, awayAbbr, homeAbbr, neutral: !!comp.neutralSite, eventId: e.id, link, startMs: Date.parse(e.date), startIso: e.date,
+        regPeriods: regPeriods(league), awayRank: rankOf(away), homeRank: rankOf(home),
         pre: e.season?.type === 1 || e.seasonType?.type === 1 };   // preseason (scoreboard: season.type; team schedule: seasonType.type)
 
     if (name.includes('POSTPONED') || name.includes('CANCEL') || name.includes('SUSPENDED')) return { ...base, state: 'ppd' };
@@ -957,9 +1002,28 @@ async function getLiveTeamList(league) {
     }
 }
 
+// ESPN's name for the MAAC is "Metro Conference"; show the real one.
+const CONF_NAME_FIX = { 'Metro Conference': 'Metro Atlantic Athletic Conference' };
+
 async function fetchTeamList(league) {
     const api    = leagueConf(league).api;
     const groups = {}; // teamId -> division/conference name
+
+    if (isCollege(league)) {
+        // College: the standings list every Division I team under its conference
+        // (365 men's, 363 women's) — /teams would need several pages. `group` is
+        // the conference id the team key's scoreboard request uses.
+        const data = await fetchJson('https://site.api.espn.com/apis/v2/sports/basketball/' + api + '/standings');
+        const out  = [];
+        for (const conf of data?.children || [])
+            for (const entry of conf.standings?.entries || []) {
+                const t = entry.team || {};
+                if (!t.id) continue;
+                out.push({ value: String(t.id), abbr: t.abbreviation, name: t.displayName,
+                           division: CONF_NAME_FIX[conf.name] || conf.name, group: String(conf.id) });
+            }
+        return out.sort((a, b) => a.name.localeCompare(b.name));
+    }
 
     if (league === 'nba') {
         // NBA browses by division, which ESPN's /groups endpoint has.
@@ -1305,7 +1369,7 @@ async function flashKey(context, color, lines, spacing, restColor = 'black', car
 //    scoreboard for that league). Extra keys show "No Game".
 //  • Shares the team keys' one-request-per-league scoreboard fetch.
 const BOARD_ACTION = 'com.tj.livenbascores.scoreboard';
-const BOARD_DEFAULTS = { league: 'nba', sortOrder: 'column', finalsLast: false, bgColor: null, bgOpacity: 100 };
+const BOARD_DEFAULTS = { league: 'nba', show: 'top25', sortBy: 'time', sortOrder: 'column', finalsLast: false, bgColor: null, bgOpacity: 100 };
 
 const boardKeys       = new Map(); // context -> { device, coords, settings }
 const boardSlotGame   = new Map(); // context -> game currently in that slot
@@ -1321,15 +1385,23 @@ function boardCfg(settings) {
     // never joins, or moves, a neighbouring board until the user picks one.
     s.unset = !(settings && settings.league && LEAGUES[settings.league]);
     s.league = s.unset ? '' : settings.league;
+    // College boards: `show` = 'top25' or a conference id; `sortBy` = 'time' or 'rank'.
+    // Pro boards ignore both (kept blank so they don't split a board).
+    const college = !s.unset && isCollege(s.league);
+    s.show   = college ? (/^(top25|\d+)$/.test(String(s.show || '')) ? String(s.show) : 'top25') : '';
+    s.sortBy = college && s.sortBy === 'rank' ? 'rank' : 'time';
     s.sortOrder  = s.sortOrder === 'row' ? 'row' : 'column';
     s.finalsLast = !!s.finalsLast;
     s.bgColor    = /^#[0-9a-fA-F]{6}$/.test(String(s.bgColor || '')) ? s.bgColor : null;
     s.bgOpacity  = s.bgOpacity != null && !isNaN(Number(s.bgOpacity)) ? Number(s.bgOpacity) : 100;
     return s;
 }
-const boardSig    = st => [st.league, st.sortOrder, st.finalsLast, st.bgColor || '', st.bgColor ? st.bgOpacity : ''].join('|');
+const boardSig    = st => [st.league, st.show, st.sortBy, st.sortOrder, st.finalsLast, st.bgColor || '', st.bgColor ? st.bgOpacity : ''].join('|');
+// The scoreboard group a board reads: '' for pro leagues and the college Top 25
+// (ESPN's featured games), else the conference id.
+const boardGroup  = st => isCollege(st.league) && st.show !== 'top25' ? st.show : '';
 const boardKeyCfg = st => ({ teamAbbr: '', league: st.league, bgColor: st.bgColor, bgOpacity: st.bgOpacity });
-const boardMoreUrl = league => `https://www.espn.com/${leagueConf(league).web}/scoreboard`;
+const boardMoreUrl = (league, group = '') => `https://www.espn.com/${leagueConf(league).web}/scoreboard` + (group ? '/_/group/' + group : '');
 
 function clearKeyMemory(context) {
     prevLeader.delete(context); prevState.delete(context);
@@ -1414,16 +1486,16 @@ function handleBoardEvent({ event, context, payload, device }) {
         case 'keyUp': {
             const k      = boardKeys.get(context);
             if (!k || k.settings.unset) break;   // nothing chosen yet — nothing to open
-            const league = k.settings.league;
+            const league = k.settings.league, group = boardGroup(k.settings);
             if (boardOverflow.has(context)) {
-                ws.send(JSON.stringify({ event: 'openUrl', payload: { url: boardMoreUrl(league) } }));
+                ws.send(JSON.stringify({ event: 'openUrl', payload: { url: boardMoreUrl(league, group) } }));
                 break;
             }
             const game = boardSlotGame.get(context);
             if (game && game.link) { ws.send(JSON.stringify({ event: 'openUrl', payload: { url: game.link } })); break; }
             // "No Game" key: refresh the board and open ESPN's scoreboard for the league
             refreshBoard();
-            ws.send(JSON.stringify({ event: 'openUrl', payload: { url: boardMoreUrl(league) } }));
+            ws.send(JSON.stringify({ event: 'openUrl', payload: { url: boardMoreUrl(league, group) } }));
             break;
         }
     }
@@ -1442,7 +1514,7 @@ function sortBoardKeys(contexts, order) {
 // Today comes from the same cached scoreboard the team keys use. With no games
 // today, the response's season calendar names the next game date, fetched once
 // and cached for 10 minutes.
-const nextDayCache   = {}; // league -> { today, fetchedAt, games }
+const nextDayCache   = {}; // league|group -> { today, fetchedAt, games }
 const NEXT_DAY_TTL_MS = 10 * 60 * 1000;
 
 // One malformed event in ESPN's payload shouldn't turn a whole board to "Err" —
@@ -1455,26 +1527,36 @@ function parseEvents(events, league) {
     return out;
 }
 
-async function fetchBoardDay(league) {
-    const data  = await fetchScoreboard(league);
+async function fetchBoardDay(league, group = '') {
+    const data  = await fetchScoreboard(league, group);
     let games   = parseEvents(data?.events, league);
     if (!games.length) {
         const today  = scoreboardDateStr();
-        const cached = nextDayCache[league];
+        const key    = league + '|' + group;
+        const cached = nextDayCache[key];
         if (cached && cached.today === today && Date.now() - cached.fetchedAt < NEXT_DAY_TTL_MS) return cached.games;
         const cal  = (data?.leagues?.[0]?.calendar || []).map(c => String(typeof c === 'string' ? c : (c && (c.startDate || c.value)) || '').slice(0, 10).replace(/-/g, ''));
         const next = cal.filter(d => /^\d{8}$/.test(d) && d > today && d <= lookaheadLimitYmd()).sort()[0];   // two weeks at most
         if (next) {
-            const nd = await fetchJson(ESPN_BASE + leagueConf(league).api + '/scoreboard?dates=' + next + '&limit=100');
+            const nd = await fetchJson(scoreboardUrl(league, next, group));
             games = parseEvents(nd?.events, league); // the keys show the day themselves (pregameLines)
         }
-        nextDayCache[league] = { today, fetchedAt: Date.now(), games };
+        nextDayCache[key] = { today, fetchedAt: Date.now(), games };
     }
     return games.sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
 }
 
 function boardGameList(games, st) {
     let list = games.slice();
+    if (isCollege(st.league)) {
+        // Top 25: a game shows if either team is ranked (ESPN's featured list can
+        // also carry unranked showcase games). Ranking order: best rank in the game first.
+        if (st.show === 'top25') list = list.filter(g => g.awayRank || g.homeRank);
+        if (st.sortBy === 'rank') {
+            const best = g => Math.min(g.awayRank || 99, g.homeRank || 99);
+            list.sort((a, b) => (best(a) - best(b)) || ((a.startMs || 0) - (b.startMs || 0)));
+        }
+    }
     if (st.finalsLast) list = [...list.filter(g => g.state !== 'final'), ...list.filter(g => g.state === 'final')];
     return list;
 }
@@ -1503,20 +1585,23 @@ async function refreshBoard() {
             if (!boards.has(id)) boards.set(id, { settings: k.settings, keys: [] });
             boards.get(id).keys.push(ctx);
         }
-        // One fetch per league in use (shared with the team keys).
-        const leagues = [...new Set([...boards.values()].map(b => b.settings.league))];
+        // One fetch per league (and college group) in use, shared with the team keys.
+        const dayKey  = st => st.league + '|' + boardGroup(st);
+        const sources = new Map([...boards.values()].map(b => [dayKey(b.settings), b.settings]));
         const days = new Map();
-        await Promise.all(leagues.map(async lg => {
-            try { days.set(lg, await fetchBoardDay(lg)); }
-            catch (err) { log('Scoreboard fetch error (' + lg + '):', err.message); days.set(lg, null); }
+        await Promise.all([...sources].map(async ([key, st]) => {
+            try { days.set(key, await fetchBoardDay(st.league, boardGroup(st))); }
+            catch (err) { log('Scoreboard fetch error (' + key + '):', err.message); days.set(key, null); }
         }));
 
         const overflow = new Set(), allGames = [];
         for (const b of boards.values()) {
-            const st     = b.settings, cfg = boardKeyCfg(st), day = days.get(st.league);
+            const st     = b.settings, cfg = boardKeyCfg(st), day = days.get(dayKey(st));
             const sorted = sortBoardKeys(b.keys.slice(), st.sortOrder);
             if (!day) { for (const ctx of sorted) if (!flashing.has(ctx)) setKey(ctx, [leagueConf(st.league).label, 'Err'], undefined, resolveBgColor(cfg)); continue; }
             const games = boardGameList(day, st);
+            // A college Top 25 board on a day with games but none ranked shows "No Game", not Offseason.
+            if (!games.length && day.length) { for (const ctx of sorted) renderBoardKey(ctx, null, cfg); continue; }
             if (!games.length) { sorted.forEach((ctx, i) => renderBoardOffseason(ctx, i === 0, leagueConf(st.league).label, cfg)); continue; }
             allGames.push(...games);
             const over  = games.length > sorted.length;
