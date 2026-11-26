@@ -1005,6 +1005,16 @@ async function getLiveTeamList(league) {
 // ESPN's name for the MAAC is "Metro Conference"; show the real one.
 const CONF_NAME_FIX = { 'Metro Conference': 'Metro Atlantic Athletic Conference' };
 
+// ESPN sometimes repeats the school as both location and nickname
+// ("Stonehill Stonehill", "Long Island University Long Island University").
+function cleanTeamName(s) {
+    const w = String(s || '').trim().split(/\s+/);
+    if (w.length % 2 === 0) {
+        const h = w.length / 2;
+        if (w.slice(0, h).join(' ') === w.slice(h).join(' ')) return w.slice(0, h).join(' ');
+    }
+    return w.join(' ');
+}
 async function fetchTeamList(league) {
     const api    = leagueConf(league).api;
     const groups = {}; // teamId -> division/conference name
@@ -1019,7 +1029,7 @@ async function fetchTeamList(league) {
             for (const entry of conf.standings?.entries || []) {
                 const t = entry.team || {};
                 if (!t.id) continue;
-                out.push({ value: String(t.id), abbr: t.abbreviation, name: t.displayName,
+                out.push({ value: String(t.id), abbr: t.abbreviation, name: cleanTeamName(t.displayName),
                            division: CONF_NAME_FIX[conf.name] || conf.name, group: String(conf.id) });
             }
         return out.sort((a, b) => a.name.localeCompare(b.name));
