@@ -31,6 +31,10 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 
 ## Recent Updates
 
+**v1.2.0.1**
+- Every league now shows the live clock the same way, clock first and then the period, with no leading zero: "8:16 3rd", "3:10 OT", "2OT". Quarters read "1st" to "4th" instead of "Q1" to "Q4", and between quarters the key reads "End 1st"
+- Inside the final minute the clock reads "0:45" instead of "45.2"
+
 **v1.2.0.0**
 - New: Division I men's and women's college basketball. Pick "Men's college (D-I)" or "Women's college (D-I)" under League, then a conference and a school, or just search (results are tagged NCAA M and NCAA W). All 365 men's and 363 women's teams
 - Men's games show the half ("8:01 1st", "1:12 2nd", Halftime), women's games show quarters. The clock turns red in the last 2:00 of regulation and overtime
@@ -41,10 +45,6 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 - New: preseason games get a green PRE day line: "PRE Today" on game day, "PRE Sun" within the week, and "PRE 10/5" further out. Works for the NBA, WNBA, and G League
 - New: in the offseason, a team key shows the team over "Offseason" instead of "No Game". Off days now look ahead two weeks for the next game (it used to show the next game however far out); nothing in that window counts as the offseason
 - New: an offseason Scoreboard shows the league over "Offseason" on its first key, with the rest blank
-
-**v1.1.5.0**
-- Shorter settings panels (the details are in the README), and the Scoreboard board hint is fixed: it now says how many touching keys a change applies to
-- Behind the scenes: the code now says "key" instead of "button" throughout
 
 Older updates: see the full version history in [CHANGELOG.md](CHANGELOG.md).
 
@@ -113,9 +113,9 @@ BOS
 ```
 BOS 58
 NY  61
-4:32 Q3
+4:32 3rd
 ```
-The clock line turns red in the last 2:00 of regulation and overtime. Between periods it reads `Halftime` or `End Q1`. Men's college games read the half instead of the quarter (`4:32 2nd`).
+The clock line turns red in the last 2:00 of regulation and overtime. Between periods it reads `Halftime` or `End 1st`. Men's college games read the half instead of the quarter (`4:32 2nd`). Inside the final minute the clock reads `0:45`.
 
 **Final score:**
 ```

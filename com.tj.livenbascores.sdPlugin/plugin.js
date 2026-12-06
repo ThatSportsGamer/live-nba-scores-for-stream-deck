@@ -521,9 +521,11 @@ function fitFs(text, maxFs) {
 }
 
 // ── Period / clock labels ─────────────────────────────────────────────────────
-// Quarters read "Q3"; men's college halves read "1st" / "2nd".
+// Ordinals for every league (NHL.com style, T.J. 12-05): quarters "1st".."4th",
+// men's college halves "1st" / "2nd"; then "OT", "2OT"...
+const ORD = ['', '1st', '2nd', '3rd', '4th'];
 function periodLabel(period, reg = 4) {
-    if (period >= 1 && period <= reg) return reg === 2 ? (period === 1 ? '1st' : '2nd') : 'Q' + period;
+    if (period >= 1 && period <= reg) return ORD[period];
     const ot = period - reg;
     return ot <= 1 ? 'OT' : ot + 'OT';
 }
@@ -538,6 +540,15 @@ function parseClockSeconds(clockStr) {
     m = /^(\d+(?:\.\d+)?)$/.exec(s);
     if (m) return parseFloat(m[1]);
     return null;
+}
+
+// Clock for the live line: "M:SS", no leading zero; ESPN's "45.2" inside the
+// final minute becomes "0:45" (same as Live NHL Scores).
+function clockText(clockStr) {
+    const secs = parseClockSeconds(clockStr);
+    if (secs === null) return String(clockStr || '').trim();
+    const t = Math.floor(secs);
+    return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 }
 
 // ── Build key display lines ────────────────────────────────────────────────
@@ -574,7 +585,7 @@ function buildLines(game, cfg) {
         } else if (game.statusName === 'STATUS_END_PERIOD') {
             statusText = 'End ' + periodLabel(game.period, game.regPeriods);
         } else {
-            statusText = ((game.clock || '') + ' ' + periodLabel(game.period, game.regPeriods)).trim();
+            statusText = (clockText(game.clock) + ' ' + periodLabel(game.period, game.regPeriods)).trim();
             if (isClutchTime(game)) statusColor = CLUTCH_RED;
         }
 
