@@ -34,6 +34,7 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 **v1.2.0.1**
 - Every league now shows the live clock the same way, clock first and then the period, with no leading zero: "8:16 3rd", "3:10 OT", "2OT". Quarters read "1st" to "4th" instead of "Q1" to "Q4", and between quarters the key reads "End 1st"
 - Inside the final minute the clock reads "0:45" instead of "45.2"
+- Fixed: if a Scoreboard can't load, its keys show their own league (WNBA, NCAA M...) over "Err" instead of always "NBA"
 
 **v1.2.0.0**
 - New: Division I men's and women's college basketball. Pick "Men's college (D-I)" or "Women's college (D-I)" under League, then a conference and a school, or just search (results are tagged NCAA M and NCAA W). All 365 men's and 363 women's teams

@@ -1647,7 +1647,7 @@ async function refreshBoard() {
         boardGames = allGames;
     } catch (err) {
         log('Scoreboard error:', err.message);
-        for (const ctx of boardKeys.keys()) if (!flashing.has(ctx)) setKey(ctx, ['NBA', 'Err']);
+        for (const [ctx, k] of boardKeys) if (!flashing.has(ctx)) setKey(ctx, [leagueConf(k.settings?.league)?.label || 'NBA', 'Err']);
     } finally {
         boardRefreshing = false;
         scheduleBoard();
