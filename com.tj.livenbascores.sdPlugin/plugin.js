@@ -798,12 +798,15 @@ function etParts(ms) {
     for (const p of ET_FORMAT.formatToParts(new Date(ms))) o[p.type] = p.value;
     return { year: +o.year, month: +o.month, day: +o.day };
 }
-// Off days look ahead at most two weeks (same as Live MLB Scores); nothing in that
-// window = offseason. Keeps keys from showing a game months away all summer.
-const LOOKAHEAD_DAYS = 14;
-function lookaheadLimitYmd() {   // YYYYMMDD, two weeks past today's scoreboard date
+// Off days look ahead a set number of days per league; nothing in that window =
+// offseason. Keeps keys from showing a game months away all summer. 15 days for
+// the NBA, WNBA and G League; 25 for college basketball (covers the winter break).
+const LOOKAHEAD_DAYS = 15;
+const COLLEGE_LOOKAHEAD_DAYS = 25;
+const lookaheadDays = league => isCollege(league) ? COLLEGE_LOOKAHEAD_DAYS : LOOKAHEAD_DAYS;
+function lookaheadLimitYmd(league) {   // YYYYMMDD, the league's look-ahead past today's scoreboard date
     const t = scoreboardDateStr();
-    const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8) + LOOKAHEAD_DAYS));
+    const d = new Date(Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8) + lookaheadDays(league)));
     return d.toISOString().slice(0, 10).replace(/-/g, '');
 }
 // ISO date → YYYYMMDD in ET, so an evening game isn't pushed to the next UTC day.
@@ -977,7 +980,7 @@ async function findNextGame(league, teamId) {
         if (next) break; // the default (current season type) is always the soonest when it has one
     }
     if (!next) { log(league.toUpperCase(), 'no upcoming games for', teamId); return null; }
-    if (etYmd(next.date) > lookaheadLimitYmd()) { log(league.toUpperCase(), 'next game for', teamId, 'is past two weeks — Offseason'); return null; }
+    if (etYmd(next.date) > lookaheadLimitYmd(league)) { log(league.toUpperCase(), 'next game for', teamId, 'is past the look-ahead — Offseason'); return null; }
 
     const game = parseEvent(next, league);
     const d    = new Date(next.date);
@@ -1135,7 +1138,7 @@ const PRE_TEAM_FS = 16, PRE_AT_FS = 10, PRE_DAY_FS = 11.5, PRE_TIME_FS = 11.5, P
 const PRE_SPACING = 1.12, PRE_DAY_COLOR = '#BBBBBB', PRE_MAX_W = 66;
 const PRESEASON_COLOR = '#2ECC71';   // preseason day line (same green as Live MLB Scores' spring training line)
 
-// Offseason: nothing left on the schedule in the next two weeks (LOOKAHEAD_DAYS). The team (or the board's
+// Offseason: nothing left on the schedule within the league's look-ahead (lookaheadDays). The team (or the board's
 // league) over a gray "Offseason", in place of the old "No Game". A long
 // name with a space goes on two lines rather than shrinking past readable.
 function offseasonLines(name) {
@@ -1564,7 +1567,7 @@ async function fetchBoardDay(league, group = '') {
         const cached = nextDayCache[key];
         if (cached && cached.today === today && Date.now() - cached.fetchedAt < NEXT_DAY_TTL_MS) return cached.games;
         const cal  = (data?.leagues?.[0]?.calendar || []).map(c => String(typeof c === 'string' ? c : (c && (c.startDate || c.value)) || '').slice(0, 10).replace(/-/g, ''));
-        const next = cal.filter(d => /^\d{8}$/.test(d) && d > today && d <= lookaheadLimitYmd()).sort()[0];   // two weeks at most
+        const next = cal.filter(d => /^\d{8}$/.test(d) && d > today && d <= lookaheadLimitYmd(league)).sort()[0];   // the league's look-ahead at most
         if (next) {
             const nd = await fetchJson(scoreboardUrl(league, next, group));
             games = parseEvents(nd?.events, league); // the keys show the day themselves (pregameLines)

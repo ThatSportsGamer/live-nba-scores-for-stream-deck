@@ -18,7 +18,7 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 - **Lead-change and tie flash:** when the lead flips, the key blinks in the new leader's color and shows a short card with the margin (NY / UP 3); when the game gets tied, it blinks in the tying team's color and shows TIED / 88-88 (basketball scores change too often to flash on every basket)
 - **End-of-game fireworks:** a short celebration in the winning team's colors when the game goes final
 - **Pregame:** the two teams stacked (`BOS` over `@ NY`) and the tip-off time; on off days, your team's next game with its day and time
-- **Off days:** shows your team's next scheduled game (matchup, date, and time) up to two weeks out; past that, the team over "Offseason"
+- **Off days:** shows your team's next scheduled game (matchup, date, and time) up to 15 days out (25 for college); past that, the team over "Offseason"
 - **Final scores:** "Final", "Final/OT", or "Final/2OT"
 - **Gamecast shortcut:** press any key to open that game in ESPN Gamecast (the box score once the game is final)
 - **Custom link:** optionally send key presses to a link of your choice (like a regional broadcast page) once the game has started
@@ -31,6 +31,9 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 
 ## Recent Updates
 
+**v1.2.0.2**
+- Team keys now look up to 15 days ahead for the next game (25 for college basketball, covering the winter break) before showing Offseason. The Scoreboard looks just as far ahead for the next game day
+
 **v1.2.0.1**
 - Every league now shows the live clock the same way, clock first and then the period, with no leading zero: "8:16 3rd", "3:10 OT", "2OT". Quarters read "1st" to "4th" instead of "Q1" to "Q4", and between quarters the key reads "End 1st"
 - Inside the final minute the clock reads "0:45" instead of "45.2"
@@ -41,11 +44,6 @@ A Stream Deck plugin that shows live basketball scores directly on your keys—*
 - Men's games show the half ("8:01 1st", "1:12 2nd", Halftime), women's games show quarters. The clock turns red in the last 2:00 of regulation and overtime
 - New on the Scoreboard: for college, a Show list picks the AP Top 25 (a game shows if either team is ranked) or one conference, and Order sorts by tip-off time or by ranking
 - Lead-change flashes and fireworks use each school's own colors
-
-**v1.1.6.0**
-- New: preseason games get a green PRE day line: "PRE Today" on game day, "PRE Sun" within the week, and "PRE 10/5" further out. Works for the NBA, WNBA, and G League
-- New: in the offseason, a team key shows the team over "Offseason" instead of "No Game". Off days now look ahead two weeks for the next game (it used to show the next game however far out); nothing in that window counts as the offseason
-- New: an offseason Scoreboard shows the league over "Offseason" on its first key, with the rest blank
 
 Older updates: see the full version history in [CHANGELOG.md](CHANGELOG.md).
 
@@ -141,7 +139,7 @@ PRE Sun
 7:30 PM
 ```
 
-**Offseason** (nothing scheduled in the next two weeks):
+**Offseason** (nothing scheduled in the next 15 days, or 25 for college):
 ```
  NY
 Offseason
@@ -161,7 +159,7 @@ Each **Live NBA Scoreboard** key is one of today's games, in tip-off order. The 
 - **More games than keys:** the last key shows `+N more`. **More keys than games:** the extra keys show `No Game`. Pressing either opens ESPN's scoreboard for that league (or conference)
 - **Fill order:** top-to-bottom (default) or left-to-right. **Finals last:** optionally move finished games to the end
 - **Tip for smaller Stream Decks** (Mini, Neo, a 15-key MK.2): turn on finals last, so live and upcoming games keep their keys and finished games move to the `+N more` key.
-- **Day change:** the board keeps today's games until 5:00 AM Eastern (2:00 AM Pacific), then moves to the next day. On a day with no games it shows the next game day's schedule (each key shows the day and time on their own lines). It looks two weeks ahead at most; with nothing in that window, the first key shows the league over `Offseason` and the rest go blank.
+- **Day change:** the board keeps today's games until 5:00 AM Eastern (2:00 AM Pacific), then moves to the next day. On a day with no games it shows the next game day's schedule (each key shows the day and time on their own lines). It looks 15 days ahead at most (25 for college); with nothing in that window, the first key shows the league over `Offseason` and the rest go blank.
 - **Multiple boards:** each key remembers its own settings, so different pages can show different leagues, and boards can share a page too: give each its own background color to tell them apart. Keys with the same settings join one board even if they don't touch. A settings change covers the key and every touching key with the same settings, so leave a gap if you want to change one group on its own. New Scoreboard keys start with "Select A League" until you pick one, and changing one key only changes that key (keys placed side by side with the same settings still move together)
 - **Multiple Stream Decks:** each deck (including a Virtual Stream Deck or Stream Deck Mobile) gets its own boards
 

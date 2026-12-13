@@ -2,6 +2,9 @@
 
 Full version history for Live NBA Scores, newest first. The [README](README.md) lists the three most recent updates.
 
+**v1.2.0.2**
+- Team keys now look up to 15 days ahead for the next game (25 for college basketball, covering the winter break) before showing Offseason. The Scoreboard looks just as far ahead for the next game day
+
 **v1.2.0.1**
 - Every league now shows the live clock the same way, clock first and then the period, with no leading zero: "8:16 3rd", "3:10 OT", "2OT". Quarters read "1st" to "4th" instead of "Q1" to "Q4", and between quarters the key reads "End 1st"
 - Inside the final minute the clock reads "0:45" instead of "45.2"
